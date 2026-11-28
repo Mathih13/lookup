@@ -1,6 +1,6 @@
 local _, ns = ...
 
-local KINDS = { "binding", "line", "call", "toggle" }
+local KINDS = { "binding", "line", "macro", "call", "toggle" }
 local MACROTEXT_LIMIT = 255
 ns.MACROTEXT_LIMIT = MACROTEXT_LIMIT
 
@@ -18,6 +18,9 @@ function ns.actionKind(entry)
 	if kind == "binding" and type(v) ~= "string" then return nil, "binding is not a string" end
 	if kind == "line" and (type(v) ~= "string" or v:find("\n") or #v > MACROTEXT_LIMIT) then
 		return nil, "line must be one line of at most " .. MACROTEXT_LIMIT .. " characters"
+	end
+	if kind == "macro" and type(v) ~= "number" and type(v) ~= "string" then
+		return nil, "macro is not a macro index or name"
 	end
 	if kind == "call" and type(v) ~= "function" then return nil, "call is not a function" end
 	if kind == "toggle" and (type(v) ~= "table" or type(v.get) ~= "function" or type(v.set) ~= "function") then
@@ -49,6 +52,8 @@ function ns.plan(entry, tabVisible)
 	if not kind then return nil, err end
 	if kind == "line" then
 		return { enter = "click", macrotext = entry.line, after = entry.after }
+	elseif kind == "macro" then
+		return { enter = "click", macro = entry.macro }
 	elseif kind == "call" then
 		return { enter = "plain", after = entry.call }
 	elseif kind == "toggle" then

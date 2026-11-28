@@ -15,6 +15,17 @@ local EXAMPLES = {
 	{ "25*4", "Calculator", "Interface/Icons/INV_Misc_Note_01" },
 }
 
+ns.NEWS_VERSION = "0.4.0"
+local NEWS_HEADER = "|cffffd100New in Lookup " .. ns.NEWS_VERSION .. "|r"
+local NEWS_TAG = "|cff3fd13fNew|r"
+local NEWS = {
+	{ "Switch specialization", "Enter activates primary or secondary", { "Specialization" } },
+	{ "Mount, summon pets, use toys", "Enter uses it. Shift-Enter opens Collections", { "Mount", "Pet", "Toy" } },
+	{ "Run macros", "Enter runs it. Shift-Enter edits it", { "Macro" } },
+	{ "Put on equipment sets", "Shift-Enter opens the equipment manager", { "Equipment set" } },
+	{ "Tooltips beside the box", "Select a spell, item, mount or set", { "Item", "Spell" } },
+}
+
 local Session = {}
 Session.__index = Session
 
@@ -35,6 +46,27 @@ end
 local function wrap(list)
 	local rows = {}
 	for i, e in ipairs(list) do rows[i] = { entry = e } end
+	return rows
+end
+
+local function firstOf(entries, cats)
+	for _, cat in ipairs(cats) do
+		for _, e in ipairs(entries) do
+			if e.cat == cat then return e end
+		end
+	end
+end
+
+local function newsRows(entries)
+	local rows = {}
+	for _, item in ipairs(NEWS) do
+		local mine = firstOf(entries, item[3])
+		if mine then
+			rows[#rows + 1] = { entry = { name = item[1], cat = "New", sub = item[2], rank = 0,
+				key = "news:" .. item[1], icon = mine.icon, atlas = mine.atlas, value = NEWS_TAG,
+				example = mine.name, action = "Search for " .. mine.name, call = function() end } }
+		end
+	end
 	return rows
 end
 
@@ -123,10 +155,10 @@ function Session:update()
 		self.rows = self:argRows()
 	elseif query:sub(1, 1) == "/" then
 		self.rows, total = self:commandRows()
+	elseif query == "" and self.news then
+		self.rows, self.header = self.news, NEWS_HEADER
 	elseif query == "" then
-		local picks = 0
-		for _ in pairs(self.db.history) do picks = picks + 1 end
-		if picks < EXAMPLES_UNTIL then
+		if self:isNewPlayer() then
 			self.rows, self.header = exampleRows(), "Try"
 		else
 			self.rows = wrap(ns.recent(self.entries, self.db.history, RECENT_ROWS))
@@ -144,11 +176,25 @@ function Session:update()
 	self.selected = math.max(1, math.min(self.selected, #self.rows))
 end
 
+function Session:isNewPlayer()
+	local picks = 0
+	for _ in pairs(self.db.history) do picks = picks + 1 end
+	return picks < EXAMPLES_UNTIL
+end
+
 function Session:open(entries)
 	self.entries, self.query, self.token, self.selected = entries, "", nil, 1
 	self.searchable = {}
 	for _, e in ipairs(entries) do
 		if not e.slash then self.searchable[#self.searchable + 1] = e end
+	end
+	self.news = nil
+	if self.db.seenNews ~= ns.NEWS_VERSION then
+		if not self:isNewPlayer() then
+			local rows = newsRows(self.searchable)
+			self.news = #rows > 0 and rows or nil
+		end
+		self.db.seenNews = ns.NEWS_VERSION
 	end
 	self:update()
 end

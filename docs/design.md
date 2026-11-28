@@ -35,7 +35,7 @@ Never copy EasyFind code (all rights reserved).
 
 ## Opening and keys
 
-- Binding `LOOKUP_TOGGLE`, with no fixed default key: the game binds Shift+Space by default. `/lookup` opens the box; `/lookup reset` clears history; `/lookup setup` shows the welcome window again. Addon compartment entry.
+- Binding `LOOKUP_TOGGLE`, with no fixed default key: the game binds Shift+Space by default. `/lookup` opens the box; `/lookup reset` clears history; `/lookup setup` shows the welcome window again; `/lookup new` shows what's new again. Addon compartment entry.
 - **First-time setup** (`Setup.lua`): at the first login with no Lookup key, out of combat and one frame after `PLAYER_ENTERING_WORLD` (its handler closes all windows), a key card opens where the search box opens, in the box's own art. It shows the suggested key as keycaps: the first free one of Ctrl+Space, Ctrl+F, Shift+F (`GetBindingAction`), or Ctrl+Space if all are taken. Pressing the shown key binds it, saves and opens the box. Pressing another combo (with Ctrl, Alt or Shift, or an F key) shows that one instead; plain keys pass through, so the player can still move. A taken key names its current binding and needs a second press. Esc or "Not now": no key, and the card does not come back on its own. A hide by the game (loading screen, combat) does not count. `/lookup setup` shows it again. Chosen over a Blizzard popup and a setup inside the box (prototype on the `prototype/setup-window` branch): it teaches where the box opens and that the key opens it.
 - The box auto-focuses. Up/Down select, Enter runs and closes, Shift+Enter runs and keeps it open, Esc or the binding closes. On a row with an `alt` action (spells), Shift+Enter and a right click run the alt and close. Mouse works.
 - A toggle prints one chat line, for example `Damage Meter: Off`.
@@ -51,6 +51,7 @@ Decided 2026-11-18 after five mock review rounds (v6 mock). The box looks like p
 - **Colour**: gold marks the typed letters in the name, and nothing else. Other colours only where WoW uses them: quest difficulty, faction standing, class, `Complete`.
 - **Status line**: at the bottom, what Enter does for the selected row (`Enter: Open spellbook`), and what a drag puts on the bars or `Shift-Enter: keep open` for settings.
 - **Empty box**: the 5 most recent picks under a grey `Recent` label. Until there are 3 picks in history, example searches under `Try` instead (map, mount, auto loot, `/`, a sum). Picking one types its text into the box.
+- **What's new**: the first open after an update shows the new features under a gold `New in Lookup <version>` label, in place of `Recent`. The list (`NEWS` in `Session.lua`, with `ns.NEWS_VERSION`) is short and hand-written for each release that adds something worth showing. Each row searches for one of the player's own rows of that kind and takes its icon: "Run macros" searches for the player's first macro. A feature with no such row (no dual spec, no macros) is left out. It shows for one open only; typing leaves it, and clearing the box in the same open brings it back. A new player (fewer than 3 picks) sees the examples and never the news for the version they installed. `/lookup new` shows it again. Chosen 2026-11-28 over a banner strip, a side card and a chat line (prototype on the `prototype/whats-new` branch): it uses the box's own rows and teaches each feature by running a real search.
 
 ## Calculator
 
@@ -74,15 +75,17 @@ A thing with several actions gets separate rows, for example `Ashenvale` (Zone) 
 | 2 | Settings, minimap tracking and key bindings | On/off: toggle in place and show state. Other: open Settings at it. Tracking types (the minimap menu: Flight Master, Mailbox, ...) toggle in place through Blizzard's `MinimapUtil` helper, plus one row that stops all tracking. Bindings: open Key Bindings. Skip protected settings |
 | 3 | Zones, cities, dungeons, raids | Open the map on it |
 | 4 | Quests in the log | `Quests in <zone>` (only when there are some) opens map with quest log. Title match opens the quest details. No waypoints or tracking |
-| 5 | Mounts, pets, toys | Open Collections on it |
-| 6 | Spells | Cast (`/cast <name>`, the highest rank). Shift-Enter: open the spellbook on the school tab. Passives open the spellbook |
-| 7 | Macros | Open the macro window on it |
-| 8 | Bag items | Open bags with the item highlighted. Shift-Enter: `/use item:<id>` for items with a use effect (food, potions, quest items), or `/equip item:<id>` for gear |
+| 5 | Mounts, pets, toys | Mount (or dismount), summon (or dismiss) the pet, use the toy: `/cast`, `/summonpet` and `/usetoy` lines. Shift-Enter: open Collections on it. A pet that cannot be summoned opens Collections |
+| 6 | Spells, specializations | Cast (`/cast <name>`, the highest rank). Shift-Enter: open the spellbook on the school tab. Passives open the spellbook. Specializations: one row each for primary and secondary, only with dual spec. Enter calls `C_SpecializationInfo.SetActiveSpecGroup`, the same call as the talents window's Activate button. The active one shows "Active". Shift-Enter: open talents |
+| 7 | Macros | Run the macro (LookupRun's `macro` attribute, the `macro` action kind). Shift-Enter: open the macro window on it |
+| 8 | Bag items, equipment sets | Items: open bags with the item highlighted. Names in the item's quality colour. Shift-Enter: `/use item:<id>` for items with a use effect (food, potions, quest items), or `/equip item:<id>` for gear. Equipment sets: `/equipset <name>`; Shift-Enter opens the equipment manager (`PaperDollSidebarTab2` on Forever) |
 | 9 | Currencies, reputations, achievements | Open the right tab. Achievements are Forever's Legacy Challenges |
 | 10 | Slash commands | Run the command as a macro line. Only in command mode (the query starts with `/`), so they do not crowd a plain search. See "Command mode" |
 | 11 | Friends, guild members | Open a whisper |
 
-**Drag**: spells, items, macros, mounts, pets and toys drag from the row. The box closes on drag start. Out of combat only.
+**Drag**: spells, items, macros, mounts, pets, toys and equipment sets drag from the row. The box closes on drag start. Out of combat only.
+
+**Tooltips**: the selected row shows its game tooltip to the right of the box (spells, items, mounts, toys, equipment sets, currencies).
 
 ## Command mode
 
@@ -117,7 +120,7 @@ The owner of a launcher is the addon with the launcher's name, else the addon th
 
 Rejected: scanning `_G` for functions (unknown arguments and side effects). The Encounter Journal does not exist on Forever (checked in game 2026-11-18), so boss loot needs a loot addon.
 
-**Providers.** Every source, built-in or discovered, is a provider: `ns.provide(id, rank, build)` (`Providers.lua`), and its entries get its rank. Everything rebuilds on each open (about 12 ms for 966 entries on 2026-11-19). Add `events` (cache invalidation), `max` and `minQuery` per provider only when one measures slow, for example loot. Every entry gives data and one action from the closed set in "Terms"; the Action plan maps it to a proven mechanism. An entry with no action, two actions, or a line with a newline or over 255 characters is dropped and logged. For outside rows, the status line shows the exact macro line.
+**Providers.** Every source, built-in or discovered, is a provider: `ns.provide(id, rank, build, events)` (`Providers.lua`), and its entries get its rank. A provider with `events` keeps its entries between opens and rebuilds after one of them fires; `{}` builds once per session. A provider with no events rebuilds on every open: panels, tracking and Legacy, because their rows depend on which window is open. Decided 2026-11-26, when a full rebuild took 15 to 19 ms for 1,140 entries (see `docs/adr/0010-provider-cache.md`). Add `max` and `minQuery` per provider only when one measures slow, for example loot. Every entry gives data and one action from the closed set in "Terms"; the Action plan maps it to a proven mechanism. An entry with no action, two actions, or a line with a newline or over 255 characters is dropped and logged. For outside rows, the status line shows the exact macro line.
 
 **Isolation.** `build` and plain steps run in `pcall`. A provider gets 500 entries per open; more are cut, with a log line. Over 5 ms is logged only. A build that throws or gives an invalid action counts as a failure, and three failures turn the provider off for the session.
 
@@ -131,7 +134,7 @@ The box closes when combat starts and does not open in combat (changed 2026-11-1
 
 ## Not in v1
 
-No options page. Later: pins, user aliases, `@category` filters, mount and toy actions, queued combat actions. Other addons: see "Other addons".
+No options page. Later: pins, user aliases, `@category` filters, queued combat actions. Other addons: see "Other addons".
 
 ## Panel-opening architecture
 

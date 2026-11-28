@@ -14,10 +14,12 @@ A Spotlight-style search box for **WoW Forever**. Press your Lookup key, type a 
 | Key bindings | Opens Key Bindings |
 | Zones, cities, dungeons and raids | Opens the map there |
 | Quests in your log | Opens the quest |
-| Mounts, pets and toys | Opens Collections on it |
+| Mounts, pets and toys | Mounts, summons the pet or uses the toy. **Shift+Enter** opens Collections on it |
 | Spells | Casts the spell. **Shift+Enter** opens the spellbook on its tab |
-| Macros | Opens the macro window on it |
+| Primary and secondary specialization (with dual spec) | Switches to that spec. **Shift+Enter** opens talents |
+| Macros | Runs the macro. **Shift+Enter** opens the macro window on it |
 | Bag items | Opens your bags with the item highlighted. **Shift+Enter** uses it (food, potions) or puts it on (gear) |
+| Equipment sets | Puts on the set. **Shift+Enter** opens the equipment manager |
 | Currencies and reputations | Opens the right tab |
 | Legacy Challenges | Opens the Legacy panel on that challenge |
 | Slash commands, from Blizzard and from your addons (type `/` first) | Runs the command |
@@ -32,7 +34,8 @@ Lookup remembers what you pick, so your usual choices come first. An empty box s
 - **Up** and **Down** move the selection. **Enter** runs the selected row.
 - **Shift+Enter** runs the row and keeps the box open. On rows with a second action, such as spells, it runs that action instead. The line at the bottom of the box shows what each key does.
 - **Backspace** deletes a character. **Ctrl+Backspace** deletes a word. **Esc** closes the box.
-- Drag a spell, item or macro row to your action bars.
+- Drag a spell, item, macro, mount, toy or equipment set row to your action bars.
+- The selected spell, item, mount, toy or equipment set shows its tooltip next to the box.
 
 ## Commands
 
@@ -46,6 +49,7 @@ Type a sum such as `1250*3` or `(40+12)/4`. The first row shows the result, and 
 
 - The box closes when combat starts, and it does not open in combat. Blizzard does not let addons open panels or cast spells from a search box in combat.
 - Lookup uses no data files of its own. It reads everything from the game when you open the box.
+- `/lookup new` shows what's new in this version again.
 - `/lookup reset` makes Lookup forget your picks and command history.
 
 ## Development

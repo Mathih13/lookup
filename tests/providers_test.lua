@@ -61,4 +61,49 @@ test("a provider gets at most 500 entries, and a slow build is logged, not punis
 	assert(counts.many == 500 and logged(ns, "provider many cut at 500") and logged(ns, "provider many slow: 7 ms"))
 end)
 
+test("a provider with events keeps its entries until one of them fires", function()
+	local ns = registry()
+	local builds = 0
+	ns.provide("spells", 1, function(add)
+		builds = builds + 1
+		add({ name = "Fireball", line = "/cast Fireball" })
+	end, { "SPELLS_CHANGED" })
+	local entries, counts, built = ns.collect()
+	assert(builds == 1 and #entries == 1 and #built == 1)
+	entries, counts, built = ns.collect()
+	assert(builds == 1 and counts.spells == 1 and entries[1].name == "Fireball" and #built == 0)
+	fire("SPELLS_CHANGED")
+	ns.collect()
+	assert(builds == 2, builds)
+end)
+
+test("a provider with no events rebuilds on every open, and {} builds once", function()
+	local ns = registry()
+	local live, static = 0, 0
+	ns.provide("panels", 1, function(add) live = live + 1 add({ name = "Map", call = noop }) end)
+	ns.provide("zones", 2, function(add) static = static + 1 add({ name = "Ashenvale", call = noop }) end, {})
+	for _ = 1, 3 do ns.collect() end
+	assert(live == 3 and static == 1, live .. " " .. static)
+end)
+
+test("a failed build is not kept, and an unknown event means rebuild on every open", function()
+	local ns = registry()
+	local builds = 0
+	ns.provide("flaky", 1, function(add)
+		builds = builds + 1
+		if builds == 1 then error("not ready") end
+		add({ name = "Later", call = noop })
+	end, { "BAG_UPDATE_DELAYED" })
+	ns.collect()
+	local entries = ns.collect()
+	assert(builds == 2 and #entries == 1)
+	ns.collect()
+	assert(builds == 2, builds)
+	local unknown = 0
+	ns.provide("odd", 2, function(add) unknown = unknown + 1 add({ name = "Odd", call = noop }) end, { "NOT_AN_EVENT" })
+	ns.collect()
+	ns.collect()
+	assert(unknown == 2 and logged(ns, "provider odd unknown event NOT_AN_EVENT"))
+end)
+
 done()

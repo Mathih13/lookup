@@ -13,6 +13,9 @@ SlashCmdList.LOOKUP = function(msg)
 		ns.probe()
 	elseif msg == "setup" then
 		ns.showSetup()
+	elseif msg == "new" then
+		LookupDB.seenNews = nil
+		ns.toggle()
 	elseif msg == "reset" then
 		ns.forget(LookupDB)
 		print("Lookup: history cleared.")

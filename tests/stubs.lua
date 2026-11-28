@@ -31,6 +31,21 @@ C_AddOns = {
 	DoesAddOnExist = function(folder) return addons[folder] ~= nil end,
 }
 
+C_EventUtils = { IsEventValid = function(event) return event ~= "NOT_AN_EVENT" end }
+frames = {}
+function CreateFrame()
+	local frame = { events = {} }
+	function frame:RegisterEvent(event) self.events[event] = true end
+	function frame:SetScript(_, handler) self.onEvent = handler end
+	frames[#frames + 1] = frame
+	return frame
+end
+function fire(event)
+	for _, frame in ipairs(frames) do
+		if frame.events[event] and frame.onEvent then frame.onEvent(frame, event) end
+	end
+end
+
 function strtrim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
 return function(files, ns)

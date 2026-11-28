@@ -246,3 +246,63 @@ test("a line too long to run says so, and picking it stores nothing", function()
 end)
 
 done()
+
+local function upgraded(entries)
+	local db = { history = {
+		["panel:currency"] = { count = 1, last = t - 3 },
+		["spell:Seal of Light"] = { count = 1, last = t - 2 },
+		["slash:/who"] = { count = 1, last = t - 1 },
+	} }
+	local s = ns.newSession(db, now)
+	s:open(entries)
+	return s, db
+end
+local function withNewRows()
+	local entries = makeEntries()
+	entries[#entries + 1] = { name = "Secondary Specialization", cat = "Specialization", rank = 6,
+		key = "specgroup:2", icon = "spec-icon", call = noop }
+	entries[#entries + 1] = { name = "Focus", cat = "Macro", rank = 7, key = "macro:Focus", macro = 1 }
+	return entries
+end
+
+test("after an update the empty box shows what is new once, then Recent again", function()
+	local entries = withNewRows()
+	local s, db = upgraded(entries)
+	local v = s:view()
+	assert(v.header:find("New in Lookup") and v.rows[1].entry.cat == "New", names(v))
+	assert(db.seenNews == ns.NEWS_VERSION)
+	s:open(entries)
+	assert(s:view().header == "Recent")
+end)
+
+test("a new row searches for one of your own rows and takes its icon", function()
+	local s = upgraded(withNewRows())
+	local v = s:view()
+	local spec = v.rows[1].entry
+	assert(spec.name == "Switch specialization" and spec.icon == "spec-icon", names(v))
+	assert(v.status.action == "Search for Secondary Specialization")
+	assert(s:pick(spec) == true and s:view().query == "Secondary Specialization")
+end)
+
+test("a new feature with nothing of yours to show is left out", function()
+	local s = upgraded(makeEntries())
+	for _, r in ipairs(s:view().rows) do
+		assert(r.entry.name ~= "Switch specialization" and r.entry.name ~= "Run macros", names(s:view()))
+	end
+end)
+
+test("a new player sees the examples and never the news for the version they installed", function()
+	local s, db, entries = fresh(withNewRows())
+	assert(s:view().header == "Try" and db.seenNews == ns.NEWS_VERSION)
+	for i = 1, 3 do t = t + 1 s:pick(entries[i]) end
+	s:open(entries)
+	assert(s:view().header == "Recent")
+end)
+
+test("typing leaves the news and clearing the box brings it back in the same open", function()
+	local s = upgraded(withNewRows())
+	typed(s, "cur")
+	assert(s:view().rows[1].entry.name == "Currency")
+	s:backspace(true)
+	assert(s:view().rows[1].entry.cat == "New")
+end)

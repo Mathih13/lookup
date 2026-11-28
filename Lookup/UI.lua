@@ -6,6 +6,7 @@ local ROWS_TOP = TOP + SEARCH_H + 10
 local ICON_X, NAME_X = 9, 47
 local GOLD = "|cffffd100"
 local WHITE = "|cffffffff"
+local WHITE_RGB = { 1, 1, 1 }
 local QUESTION_MARK_ICON = 134400
 
 local function text(parent, size, r, g, b)
@@ -145,6 +146,7 @@ local function setRow(row, r)
 	row.entry = entry
 	setIcon(row, entry)
 	row.name:SetText(ns.highlight(entry.name, r.hl, GOLD))
+	row.name:SetTextColor(unpack(entry.color or WHITE_RGB))
 	row.sub:SetText(entry.cat .. (entry.sub and " · " .. entry.sub or ""))
 	local checked = entry.toggle and entry.toggle.get()
 	row.checkbox:SetShown(entry.toggle ~= nil)
@@ -207,12 +209,32 @@ for i = 1, ns.MAX_ROWS do
 	rows[i] = row
 end
 
+local tooltip = CreateFrame("GameTooltip", "LookupTooltip", UIParent, "GameTooltipTemplate") --[[@as GameTooltip]]
+tooltip:SetFrameStrata("FULLSCREEN_DIALOG")
+
+local function showTooltip()
+	local entry = session:selectedEntry()
+	if not (entry and entry.tooltip) then
+		if tooltip:GetOwner() == box then tooltip:Hide() end
+		return
+	end
+	tooltip:SetOwner(box, "ANCHOR_NONE")
+	tooltip:SetPoint("TOPLEFT", box, "TOPRIGHT", 14, 3)
+	local ok, err = pcall(entry.tooltip, tooltip)
+	if ok then tooltip:Show() else tooltip:Hide() ns.log("tooltip failed", entry.key, err) end
+end
+
+local function hideTooltip()
+	if tooltip:GetOwner() == box then tooltip:Hide() end
+end
+
 local function arm()
 	if inCombat() then return end
 	local row = rows[session.selected]
 	local entry = row and row:IsShown() and row.entry
 	armed, armedAlt = nil, nil
 	if not entry then
+		hideTooltip()
 		run:Hide()
 		ClearOverrideBindings(bindOwner)
 		return
@@ -224,14 +246,18 @@ local function arm()
 	armed = ns.plan(entry, entry.tab and visible)
 	armedAlt = alt and ns.plan(alt, alt.tab and visible) or nil
 	if not armed then
+		hideTooltip()
 		run:Hide()
 		ClearOverrideBindings(bindOwner)
 		return
 	end
 	if armed.clickTab or (armedAlt and armedAlt.clickTab) then tab:SetAttribute("clickbutton", tabButton) end
-	run:SetAttribute("type", armed.macrotext and "macro" or nil)
+	local function runsOnClick(plan) return plan.macrotext ~= nil or plan.macro ~= nil end
+	run:SetAttribute("type", runsOnClick(armed) and "macro" or nil)
+	run:SetAttribute("macro", armed.macro)
 	run:SetAttribute("macrotext", armed.macrotext)
-	run:SetAttribute("type2", armedAlt and (armedAlt.macrotext and "macro" or ATTRIBUTE_NOOP) or nil)
+	run:SetAttribute("type2", armedAlt and (runsOnClick(armedAlt) and "macro" or ATTRIBUTE_NOOP) or nil)
+	run:SetAttribute("macro2", armedAlt and armedAlt.macro)
 	run:SetAttribute("macrotext2", armedAlt and armedAlt.macrotext)
 	run:ClearAllPoints()
 	run:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", row:GetLeft(), row:GetTop())
@@ -247,6 +273,7 @@ local function arm()
 	end
 	bind("ENTER", armed, "LeftButton")
 	bind("SHIFT-ENTER", armedAlt or armed, armedAlt and "RightButton" or "LeftButton")
+	showTooltip()
 end
 
 local holdBindingUntilRelease = false
@@ -269,6 +296,7 @@ local function disarm()
 		ClearOverrideBindings(bindOwner)
 	end
 	holdBindingUntilRelease = false
+	hideTooltip()
 	run:ClearAllPoints()
 	run:Hide()
 end
@@ -426,8 +454,9 @@ function ns.toggle()
 		return
 	end
 	local start = debugprofilestop()
-	local entries = ns.collect()
-	ns.log("index", #entries, "entries in", math.floor(debugprofilestop() - start), "ms")
+	local entries, _, built = ns.collect()
+	ns.log("index", #entries, "entries in", math.floor(debugprofilestop() - start), "ms; built:",
+		#built > 0 and table.concat(built, ", ") or "none")
 	session = session or ns.newSession(LookupDB, time)
 	session:open(entries)
 	fresh = true

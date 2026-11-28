@@ -231,7 +231,7 @@ ns.provide("settings", RANK.setting, function(add)
 				function(v) C_CVar.SetCVar(f.cvar, v and "1" or "0") end)
 		end
 	end
-end)
+end, { "ADDON_LOADED" })
 
 ns.provide("bindings", RANK.setting, function(add)
 	for _, b in ipairs(ns.discover.bindings()) do
@@ -245,7 +245,7 @@ ns.provide("bindings", RANK.setting, function(add)
 				call = function() Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID) end })
 		end
 	end
-end)
+end, { "ADDON_LOADED", "UPDATE_BINDINGS" })
 
 local MAP_KIND = { [Enum.UIMapType.Continent] = "Continent", [Enum.UIMapType.Zone] = "Zone",
 	[Enum.UIMapType.Dungeon] = "Dungeon" }
@@ -269,7 +269,7 @@ ns.provide("zones", RANK.zone, function(add)
 				call = function() OpenWorldMap(mapID) end })
 		end
 	end
-end)
+end, {})
 
 local function questProgress(questID)
 	if C_QuestLog.IsComplete(questID) then return GREEN .. "Complete|r" end
@@ -309,47 +309,69 @@ ns.provide("quests", RANK.quest, function(add)
 				call = function() OpenQuestLog(mapID) end })
 		end
 	end
-end)
+end, { "QUEST_LOG_UPDATE" })
+
+local function slash(command, english)
+	local localized = _G["SLASH_" .. command .. "1"]
+	return type(localized) == "string" and localized or english
+end
+
+local function mountActive(id)
+	local _, _, _, active = C_MountJournal.GetMountInfoByID(id)
+	return active
+end
 
 ns.provide("collections", RANK.collection, function(add)
 	for _, id in ipairs(C_MountJournal.GetMountIDs()) do
 		local name, spellID, icon, _, _, _, _, _, _, hidden, collected = C_MountJournal.GetMountInfoByID(id)
 		if collected and not hidden then
 			add({ name = name, cat = "Mount", key = "mount:" .. id, icon = icon,
-				action = "Show in mount journal",
-				call = function()
+				action = function() return mountActive(id) and "Dismount" or "Mount" end,
+				line = "/cast " .. (C_Spell.GetSpellName(spellID) or name),
+				alt = { action = "Show in mount journal", call = function()
 					SetCollectionsJournalShown(true, COLLECTIONS_JOURNAL_TAB_INDEX_MOUNTS)
 					MountJournal_SelectByMountID(id)
-				end,
+				end },
+				tooltip = function(tip) tip:SetMountBySpellID(spellID) end,
 				drag = function() C_Spell.PickupSpell(spellID) end })
 		end
 	end
+	local summonPet = slash("SUMMON_BATTLE_PET", "/summonpet")
 	for i = 1, (C_PetJournal.GetNumPets()) do
 		local petID, _, owned, customName, level, _, _, speciesName, icon = C_PetJournal.GetPetInfoByIndex(i)
 		if petID and owned then
-			add({ name = customName or speciesName, cat = "Pet", sub = customName and speciesName or nil,
-				key = "pet:" .. petID, icon = icon,
-				value = level and "Lvl " .. level or nil, action = "Show in pet journal",
-				call = function()
-					SetCollectionsJournalShown(true, COLLECTIONS_JOURNAL_TAB_INDEX_PETS)
-					PetJournal_SelectPet(PetJournal, petID)
-				end,
-				drag = function() C_PetJournal.PickupPet(petID) end })
+			local journal = { action = "Show in pet journal", call = function()
+				SetCollectionsJournalShown(true, COLLECTIONS_JOURNAL_TAB_INDEX_PETS)
+				PetJournal_SelectPet(PetJournal, petID)
+			end }
+			local e = { name = customName or speciesName, cat = "Pet", sub = customName and speciesName or nil,
+				key = "pet:" .. petID, icon = icon, value = level and "Lvl " .. level or nil,
+				drag = function() C_PetJournal.PickupPet(petID) end }
+			if C_PetJournal.PetIsSummonable(petID) then
+				e.action = function() return petID == C_PetJournal.GetSummonedPetGUID() and "Dismiss" or "Summon" end
+				e.line, e.alt = summonPet .. " " .. petID, journal
+			else
+				e.action, e.call = journal.action, journal.call
+			end
+			add(e)
 		end
 	end
+	local useToy = slash("USE_TOY", "/usetoy")
 	for i = 1, C_ToyBox.GetNumToys() do
 		local itemID = C_ToyBox.GetToyFromIndex(i)
 		if itemID and itemID > 0 and PlayerHasToy(itemID) then
 			local _, name, icon = C_ToyBox.GetToyInfo(itemID)
 			if name then
 				add({ name = name, cat = "Toy", key = "toy:" .. itemID, icon = icon,
-					action = "Show in toy box",
-					call = function() ToggleToyCollection(itemID) end,
+					action = "Use", line = useToy .. " " .. name,
+					alt = { action = "Show in toy box", call = function() ToggleToyCollection(itemID) end },
+					tooltip = function(tip) tip:SetToyByItemID(itemID) end,
 					drag = function() C_ToyBox.PickupToyBoxItem(itemID) end })
 			end
 		end
 	end
-end)
+end, { "NEW_MOUNT_ADDED", "COMPANION_LEARNED", "COMPANION_UNLEARNED", "PET_JOURNAL_LIST_UPDATE",
+	"NEW_PET_ADDED", "NEW_TOY_ADDED", "TOYS_UPDATED" })
 
 local function spellTab(skillLine)
 	local book = PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame
@@ -387,6 +409,7 @@ ns.provide("spells", RANK.spell, function(add)
 			tab = function() return spellTab(line) end }
 		local e = { name = name, cat = s.isPassive and "Passive" or "Spell", sub = b.lineName,
 			key = "spell:" .. name, icon = s.iconID, value = rankText,
+			tooltip = function(tip) tip:SetSpellByID(s.spellID) end,
 			dragHint = rankText and rankText .. " to your bars",
 			drag = not s.isPassive and function() C_SpellBook.PickupSpellBookItem(slot, bank) end or nil }
 		if s.isPassive then
@@ -396,7 +419,7 @@ ns.provide("spells", RANK.spell, function(add)
 		end
 		add(e)
 	end
-end)
+end, { "SPELLS_CHANGED" })
 
 ns.provide("macros", RANK.macro, function(add)
 	local account, character = GetNumMacros()
@@ -405,19 +428,18 @@ ns.provide("macros", RANK.macro, function(add)
 		local name, icon = GetMacroInfo(index)
 		if not name then return end
 		add({ name = name, cat = "Macro", sub = tab == 1 and "Account" or "Character",
-			key = "macro:" .. name, icon = icon, action = "Open macros",
-			line = "/macro",
-			after = function()
+			key = "macro:" .. name, icon = icon, action = "Run", macro = index,
+			alt = { action = "Edit", line = "/macro", after = function()
 				if MacroFrame and MacroFrame:IsShown() then
 					MacroFrame:ChangeTab(tab)
 					MacroFrame:SelectMacro(tabIndex, true)
 				end
-			end,
+			end },
 			drag = function() PickupMacro(index) end })
 	end
 	for i = 1, account do addMacro(i, 1, i) end
 	for i = 1, character do addMacro(base + i, 2, i) end
-end)
+end, { "UPDATE_MACROS" })
 
 local bagSearchSet = false
 for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
@@ -430,6 +452,11 @@ for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
 			end
 		end)
 	end
+end
+
+local function qualityColor(quality)
+	local r, g, b = C_Item.GetItemQualityColor(quality)
+	return { r, g, b }
 end
 
 ns.provide("items", RANK.item, function(add)
@@ -448,6 +475,8 @@ ns.provide("items", RANK.item, function(add)
 					alt = { line = "/equip item:" .. info.itemID, action = "Equip" }
 				end
 				add({ name = name, cat = "Item", key = "item:" .. info.itemID, alt = alt,
+					color = info.quality and qualityColor(info.quality),
+					tooltip = function(tip) tip:SetBagItem(bag, slot) end,
 					icon = info.iconFileID, value = n > 1 and "×" .. n or nil, action = "Show in bags",
 					binding = "OPENALLBAGS", button = "MainMenuBarBackpackButton",
 					after = function()
@@ -458,7 +487,45 @@ ns.provide("items", RANK.item, function(add)
 			end
 		end
 	end
-end)
+end, { "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED" })
+
+ns.provide("equipment sets", RANK.item, function(add)
+	local equipSet = slash("EQUIP_SET", "/equipset")
+	local manager = { action = "Open equipment manager", binding = "TOGGLECHARACTER0",
+		button = "CharacterMicroButton", tab = function() return _G["PaperDollSidebarTab2"] end }
+	for _, id in ipairs(C_EquipmentSet.GetEquipmentSetIDs()) do
+		local name, icon = C_EquipmentSet.GetEquipmentSetInfo(id)
+		if name then
+			add({ name = name, cat = "Equipment set", key = "equipmentset:" .. name, icon = icon,
+				value = function() return select(4, C_EquipmentSet.GetEquipmentSetInfo(id)) and "Equipped" or nil end,
+				action = "Equip",
+				line = equipSet .. " " .. name, alt = manager,
+				tooltip = function(tip) tip:SetEquipmentSet(id) end,
+				drag = function() C_EquipmentSet.PickupEquipmentSet(id) end })
+		end
+	end
+end, { "EQUIPMENT_SETS_CHANGED" })
+
+local SPEC_GROUPS = {
+	{ global = "DUAL_SPEC_PRIMARY", english = "Primary Specialization" },
+	{ global = "DUAL_SPEC_SECONDARY", english = "Secondary Specialization" },
+}
+
+ns.provide("specializations", RANK.spell, function(add)
+	if (GetNumSpecGroups(false) or 0) < 2 then return end
+	local talents = { action = "Open talents", binding = "TOGGLETALENTS", button = "TalentMicroButton" }
+	local word = label("SPECIALIZATION") or "Specialization"
+	for index, group in ipairs(SPEC_GROUPS) do
+		local short = label(group.global)
+		local name = short and short .. " " .. word or group.english
+		add({ name = name, cat = "Specialization", key = "specgroup:" .. index,
+			icon = "Interface/ICONS/Ability_Marksmanship",
+			value = function() return C_SpecializationInfo.GetActiveSpecGroup() == index and "Active" or nil end,
+			action = "Activate",
+			call = function() C_SpecializationInfo.SetActiveSpecGroup(index) end,
+			alt = talents })
+	end
+end, { "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" })
 
 ns.provide("currencies", RANK.progress, function(add)
 	for i = 1, C_CurrencyInfo.GetCurrencyListSize() do
@@ -466,10 +533,11 @@ ns.provide("currencies", RANK.progress, function(add)
 		if c and not c.isHeader and c.name then
 			add({ name = c.name, cat = "Currency", key = "currency:" .. (c.currencyID or c.name),
 				icon = c.iconFileID or CURRENCY_ICON, value = c.quantity and "|cffffffff" .. c.quantity .. "|r",
-				action = "Open currency", binding = "TOGGLECURRENCY", button = "CharacterMicroButton" })
+				action = "Open currency", binding = "TOGGLECURRENCY", button = "CharacterMicroButton",
+				tooltip = c.currencyID and function(tip) tip:SetCurrencyByID(c.currencyID) end })
 		end
 	end
-end)
+end, { "CURRENCY_DISPLAY_UPDATE" })
 
 ns.provide("reputations", RANK.progress, function(add)
 	for i = 1, C_Reputation.GetNumFactions() do
@@ -481,7 +549,7 @@ ns.provide("reputations", RANK.progress, function(add)
 				action = "Open reputation", binding = "TOGGLECHARACTER2", button = "CharacterMicroButton" })
 		end
 	end
-end)
+end, { "UPDATE_FACTION" })
 
 local function selectChallenge(id)
 	local frame = LegacySystemFrame
@@ -515,7 +583,7 @@ ns.provide("commands", RANK.slash, function(add)
 			action = "Run " .. r.command, line = r.command,
 		})
 	end
-end)
+end, { "ADDON_LOADED" })
 
 local launcherAnchor
 local function anchorFor(name)

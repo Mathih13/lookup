@@ -23,4 +23,4 @@ Done means: `make check test` passes, and `make log` after a reload shows the ex
 
 ## Release
 
-A `v*` tag runs `.github/workflows/release.yml`, which builds with the BigWigs packager (`.pkgmeta`) and uploads to CurseForge. Packaged builds comment out `--@debug@` blocks: put code that only serves development (the log, error capture) inside one, and keep a no-op fallback outside it. `make package` builds the same folder locally in `.release/`. Write the release notes in `CHANGELOG.md`.
+A `v*` tag runs `.github/workflows/release.yml`, which builds with the BigWigs packager (`.pkgmeta`) and uploads to CurseForge. Packaged builds comment out `--@debug@` blocks: put code that only serves development (the log, error capture) inside one, and keep a no-op fallback outside it. `make package` builds the same folder locally in `.release/`. Write the release notes in `CHANGELOG.md`. When a release adds something players should try, update `NEWS` and `ns.NEWS_VERSION` in `Session.lua` to match; the box shows that list once after the update.
